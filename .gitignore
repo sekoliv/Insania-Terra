@@ -1,0 +1,22 @@
+# Godot 4
+.godot/
+*.import
+export.cfg
+export_presets.cfg
+
+# Builds e exports
+build/
+exports/
+*.apk
+*.aab
+*.ipa
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Legado Android/Eclipse (nunca mais bin/ e gen/ no repositório)
+bin/
+gen/
