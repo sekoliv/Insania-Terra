@@ -47,6 +47,8 @@ var fighting_boss: bool = false
 var log_lines: Array[String] = []
 
 var root_box: VBoxContainer
+var content_box: VBoxContainer
+var button_box: VBoxContainer
 var sound_players: Array[AudioStreamPlayer] = []
 var background_rect: TextureRect
 
@@ -72,27 +74,40 @@ func _ready() -> void:
 	root_box = VBoxContainer.new()
 	root_box.add_theme_constant_override("separation", 14)
 	margin.add_child(root_box)
+	# Content expands; the button area has a fixed height at the bottom,
+	# so buttons sit in the same place on every screen and turn.
+	content_box = VBoxContainer.new()
+	content_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_box.add_theme_constant_override("separation", 10)
+	root_box.add_child(content_box)
+	button_box = VBoxContainer.new()
+	button_box.custom_minimum_size = Vector2(0, 4 * 66 + 3 * 14)
+	button_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	button_box.add_theme_constant_override("separation", 14)
+	root_box.add_child(button_box)
 	show_title()
 
 
 # ---------------------------------------------------------------- screens
 
 func clear_screen() -> void:
-	for child in root_box.get_children():
+	for child in content_box.get_children():
+		child.queue_free()
+	for child in button_box.get_children():
 		child.queue_free()
 
 
 func show_title() -> void:
 	clear_screen()
 	_set_background("res://assets/title_art.jpg", 0.9)
-	_add_spacer(560)
+	_add_spacer(430)
 	_add_label("Desça 3 andares e derrote o Guardião da Saída.", 28, true)
 	_add_label("Nome do herói", 26, false)
 	var name_input := LineEdit.new()
 	name_input.text = "Diego"
 	name_input.max_length = 20
 	name_input.add_theme_font_size_override("font_size", 36)
-	root_box.add_child(name_input)
+	content_box.add_child(name_input)
 	_add_button("Começar a descida", func() -> void:
 		start_new_game(name_input.text.strip_edges()))
 	if FileAccess.file_exists(SAVE_PATH):
@@ -108,7 +123,7 @@ func show_dungeon() -> void:
 	_set_background("res://assets/dungeon_bg.jpg", 0.55)
 	_add_label("Andar %d de %d" % [floor_index + 1, FLOOR_COUNT], 48, true)
 	_add_label("Casas atravessadas: %d/%d" % [steps_done, _floor_size()], 28, true)
-	if not _add_sprite("res://assets/sprites/hero.png", 170):
+	if not _add_sprite("res://assets/sprites/hero.png", 150):
 		_add_label("🧙", 72, true)
 	_add_label(FLOOR_FLAVOR[floor_index], 26, true)
 	_add_hero_status()
@@ -125,7 +140,7 @@ func show_dungeon() -> void:
 func show_battle() -> void:
 	clear_screen()
 	_set_background("res://assets/dungeon_bg.jpg", 0.55)
-	if not _add_sprite(SPRITE_PATHS.get(monster.unit_name, ""), 210):
+	if not _add_sprite(SPRITE_PATHS.get(monster.unit_name, ""), 155):
 		_add_label(MONSTER_EMOJI.get(monster.unit_name, "👾"), 110, true)
 	_add_label("⚔ %s" % monster.unit_name, 52, true)
 	_add_label(MONSTER_FLAVOR.get(monster.unit_name, ""), 26, true)
@@ -420,7 +435,7 @@ func _add_sprite(path: String, height: int) -> bool:
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	rect.custom_minimum_size = Vector2(0, height)
-	root_box.add_child(rect)
+	content_box.add_child(rect)
 	return true
 
 
@@ -436,7 +451,7 @@ func _add_label(text: String, font_size: int, centered: bool) -> Label:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
 	label.add_theme_font_size_override("font_size", font_size)
-	root_box.add_child(label)
+	content_box.add_child(label)
 	return label
 
 
@@ -458,7 +473,7 @@ func _add_button(text: String, action: Callable, enabled: bool = true) -> Button
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", hover)
 	button.pressed.connect(action)
-	root_box.add_child(button)
+	button_box.add_child(button)
 	return button
 
 
@@ -468,15 +483,15 @@ func _add_bar(value: int, maximum: int, color: Color) -> void:
 	bar.max_value = maximum
 	bar.value = value
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 36)
+	bar.custom_minimum_size = Vector2(0, 24)
 	bar.modulate = color
-	root_box.add_child(bar)
+	content_box.add_child(bar)
 
 
 func _add_spacer(height: int) -> void:
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, height)
-	root_box.add_child(spacer)
+	content_box.add_child(spacer)
 
 
 func _add_hero_status() -> void:
@@ -493,7 +508,7 @@ func _add_hero_status() -> void:
 func _add_log() -> void:
 	# Fixed-height box: buttons below never move, whatever the log says.
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(0, 140)
+	panel.custom_minimum_size = Vector2(0, 150)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0, 0, 0, 0.55)
 	style.corner_radius_top_left = 12
@@ -509,7 +524,9 @@ func _add_log() -> void:
 	label.text = "\n".join(log_lines.slice(maxi(0, log_lines.size() - 4)))
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.clip_text = true
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	label.add_theme_font_size_override("font_size", 26)
 	panel.add_child(label)
-	root_box.add_child(panel)
+	content_box.add_child(panel)
