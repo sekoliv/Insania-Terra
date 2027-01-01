@@ -78,7 +78,7 @@ func clear_screen() -> void:
 
 func show_title() -> void:
 	clear_screen()
-	_add_sprite("res://assets/title_art.jpg", 520)
+	_add_sprite("res://assets/title_art.jpg", 330)
 	_add_label("Insania-Terra", 72, true)
 	_add_label("O protótipo de 2011 renasceu.\nDesça 3 andares e derrote o Guardião da Saída.", 28, true)
 	_add_spacer(40)
@@ -102,7 +102,7 @@ func show_dungeon() -> void:
 	clear_screen()
 	_add_label("Andar %d de %d" % [floor_index + 1, FLOOR_COUNT], 48, true)
 	_add_label("Casas atravessadas: %d/%d" % [steps_done, _floor_size()], 28, true)
-	if not _add_sprite("res://assets/sprites/hero.png", 260):
+	if not _add_sprite("res://assets/sprites/hero.png", 170):
 		_add_label("🧙", 72, true)
 	_add_label(FLOOR_FLAVOR[floor_index], 26, true)
 	_add_hero_status()
@@ -118,7 +118,7 @@ func show_dungeon() -> void:
 
 func show_battle() -> void:
 	clear_screen()
-	if not _add_sprite(SPRITE_PATHS.get(monster.unit_name, ""), 300):
+	if not _add_sprite(SPRITE_PATHS.get(monster.unit_name, ""), 210):
 		_add_label(MONSTER_EMOJI.get(monster.unit_name, "👾"), 110, true)
 	_add_label("⚔ %s" % monster.unit_name, 52, true)
 	_add_label(MONSTER_FLAVOR.get(monster.unit_name, ""), 26, true)
@@ -428,7 +428,7 @@ func _add_button(text: String, action: Callable, enabled: bool = true) -> Button
 	var button := Button.new()
 	button.text = text
 	button.disabled = not enabled
-	button.custom_minimum_size = Vector2(0, 76)
+	button.custom_minimum_size = Vector2(0, 66)
 	button.add_theme_font_size_override("font_size", 34)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.16, 0.13, 0.28)
@@ -476,5 +476,5 @@ func _add_hero_status() -> void:
 
 func _add_log() -> void:
 	var label := _add_label("\n".join(log_lines), 27, false)
-	label.custom_minimum_size = Vector2(0, 150)
+	label.custom_minimum_size = Vector2(0, 105)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
