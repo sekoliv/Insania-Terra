@@ -48,6 +48,7 @@ var log_lines: Array[String] = []
 
 var root_box: VBoxContainer
 var sound_players: Array[AudioStreamPlayer] = []
+var background_rect: TextureRect
 
 
 func _ready() -> void:
@@ -56,6 +57,11 @@ func _ready() -> void:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		sound_players.append(player)
+	background_rect = TextureRect.new()
+	background_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	background_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	add_child(background_rect)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 48)
@@ -78,10 +84,9 @@ func clear_screen() -> void:
 
 func show_title() -> void:
 	clear_screen()
-	_add_sprite("res://assets/title_art.jpg", 330)
-	_add_label("Insania-Terra", 72, true)
-	_add_label("O protótipo de 2011 renasceu.\nDesça 3 andares e derrote o Guardião da Saída.", 28, true)
-	_add_spacer(40)
+	_set_background("res://assets/title_art.jpg", 0.9)
+	_add_spacer(560)
+	_add_label("Desça 3 andares e derrote o Guardião da Saída.", 28, true)
 	_add_label("Nome do herói", 26, false)
 	var name_input := LineEdit.new()
 	name_input.text = "Diego"
@@ -100,6 +105,7 @@ func show_title() -> void:
 
 func show_dungeon() -> void:
 	clear_screen()
+	_set_background("res://assets/dungeon_bg.jpg", 0.55)
 	_add_label("Andar %d de %d" % [floor_index + 1, FLOOR_COUNT], 48, true)
 	_add_label("Casas atravessadas: %d/%d" % [steps_done, _floor_size()], 28, true)
 	if not _add_sprite("res://assets/sprites/hero.png", 170):
@@ -118,6 +124,7 @@ func show_dungeon() -> void:
 
 func show_battle() -> void:
 	clear_screen()
+	_set_background("res://assets/dungeon_bg.jpg", 0.55)
 	if not _add_sprite(SPRITE_PATHS.get(monster.unit_name, ""), 210):
 		_add_label(MONSTER_EMOJI.get(monster.unit_name, "👾"), 110, true)
 	_add_label("⚔ %s" % monster.unit_name, 52, true)
@@ -138,6 +145,7 @@ func show_battle() -> void:
 
 func show_end(victory: bool) -> void:
 	clear_screen()
+	_set_background("res://assets/dungeon_bg.jpg", 0.55)
 	_add_spacer(140)
 	_add_label("🏆 Vitória!" if victory else "💀 Você caiu na dungeon", 56, true)
 	if victory:
@@ -394,6 +402,14 @@ func _delete_save() -> void:
 
 # ---------------------------------------------------------------- UI helpers
 
+func _set_background(path: String, brightness: float) -> void:
+	if ResourceLoader.exists(path):
+		background_rect.texture = load(path)
+		background_rect.modulate = Color(brightness, brightness, brightness)
+	else:
+		background_rect.texture = null
+
+
 # Shows an image centered at the given height. Returns false when the file
 # is missing so callers can fall back to an emoji.
 func _add_sprite(path: String, height: int) -> bool:
@@ -475,6 +491,25 @@ func _add_hero_status() -> void:
 
 
 func _add_log() -> void:
-	var label := _add_label("\n".join(log_lines), 27, false)
-	label.custom_minimum_size = Vector2(0, 105)
+	# Fixed-height box: buttons below never move, whatever the log says.
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(0, 140)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0.55)
+	style.corner_radius_top_left = 12
+	style.corner_radius_top_right = 12
+	style.corner_radius_bottom_left = 12
+	style.corner_radius_bottom_right = 12
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel", style)
+	var label := Label.new()
+	label.text = "\n".join(log_lines.slice(maxi(0, log_lines.size() - 4)))
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.clip_text = true
 	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	label.add_theme_font_size_override("font_size", 26)
+	panel.add_child(label)
+	root_box.add_child(panel)
