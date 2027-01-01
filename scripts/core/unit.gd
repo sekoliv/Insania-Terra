@@ -1,15 +1,15 @@
 class_name Unit
 extends RefCounted
-## Núcleo de personagem/monstro, portado do Unit.java de 2011.
+## Character/monster core, ported from the 2011 Unit.java.
 ##
-## Correções em relação ao original:
-## - a destreza agora é realmente atribuída (o Java esquecia `this.dexterity`);
-## - o dano usa a defesa do alvo, não a do atacante, e tem mínimo 1;
-## - o log registra o dano que realmente aconteceu (o Java sorteava de novo);
-## - subir de nível recalcula HP/MP máximos.
+## Fixes compared to the original:
+## - dexterity is actually assigned now (the Java code forgot `this.dexterity`);
+## - damage uses the target's defense, not the attacker's, with a minimum of 1;
+## - the log records the damage that actually happened (Java rolled it again);
+## - leveling up recalculates max HP/MP.
 ##
-## Ajuste de balanceamento (Fase 1): defesa = destreza / 2, truncado.
-## Com defesa = destreza, o herói (destreza 10) anulava qualquer monstro.
+## Balance tweak (Phase 1): defense = dexterity / 2, truncated.
+## With defense = dexterity, the hero (dexterity 10) nullified every monster.
 
 const HERO_INITIAL_STRENGTH := 10
 const HERO_INITIAL_VITALITY := 10
@@ -30,7 +30,7 @@ var magic: int
 var experience: int = 0
 var gold: int = 0
 
-# Atributos calculados
+# Derived attributes
 var min_attack: int
 var max_attack: int
 var max_hit_points: int
@@ -39,7 +39,7 @@ var defense: int
 var magic_attack: int
 var magic_defense: int
 
-# Estado atual
+# Current state
 var hit_points: int
 var magic_points: int
 
@@ -94,7 +94,7 @@ func experience_to_next_level() -> int:
 	return 25 * level
 
 
-## Ganha XP e sobe de nível quantas vezes couber. Retorna quantos níveis subiu.
+## Gains XP and levels up as many times as it fits. Returns levels gained.
 func gain_experience(amount: int) -> int:
 	experience += amount
 	var levels_gained := 0
@@ -118,19 +118,19 @@ func level_up() -> void:
 	magic_points = mini(max_magic_points, magic_points + 20)
 
 
-## Dano bruto sorteado, antes da defesa do alvo.
+## Rolled raw damage, before the target's defense.
 func roll_attack(rng: RandomNumberGenerator) -> int:
 	return rng.randi_range(min_attack, max_attack)
 
 
-## Recebe dano bruto, aplica a própria defesa e devolve o dano real.
+## Takes raw damage, applies own defense and returns the real damage.
 func take_damage(raw_damage: int) -> int:
 	var damage := maxi(1, raw_damage - defense)
 	hit_points = maxi(0, hit_points - damage)
 	return damage
 
 
-## Um ataque físico contra o alvo. Retorna o que aconteceu, para a tela/log.
+## A physical attack against the target. Returns what happened, for UI/log.
 func attack(target: Unit, rng: RandomNumberGenerator) -> Dictionary:
 	var raw := roll_attack(rng)
 	var damage := target.take_damage(raw)
@@ -147,8 +147,8 @@ func attack(target: Unit, rng: RandomNumberGenerator) -> Dictionary:
 const SKILL_MAGIC_COST := 15
 
 
-## Habilidade mágica: dano entre magia e 2×magia, reduzido pela defesa
-## mágica do alvo. Retorna {} se não houver MP suficiente.
+## Magic skill: damage between magic and 2x magic, reduced by the target's
+## magic defense. Returns {} if there is not enough MP.
 func cast_skill(target: Unit, rng: RandomNumberGenerator) -> Dictionary:
 	if magic_points < SKILL_MAGIC_COST:
 		return {}
@@ -167,7 +167,7 @@ func cast_skill(target: Unit, rng: RandomNumberGenerator) -> Dictionary:
 	}
 
 
-## Combate automático até alguém cair, como no original — mas com log fiel.
+## Auto combat until someone falls, like the original — but with a faithful log.
 func fight_auto(target: Unit, rng: RandomNumberGenerator, max_rounds: int = 100) -> Dictionary:
 	var log_lines: Array[String] = ["Luta contra: %s" % target.unit_name]
 	var rounds := 0

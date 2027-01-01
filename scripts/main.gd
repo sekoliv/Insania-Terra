@@ -1,15 +1,33 @@
 extends Control
-## Insania-Terra — loop jogável da Fase 2.
+## Insania-Terra — playable loop (Phase 2) with Phase 3 polish.
 ##
-## Uma única cena com telas montadas por código (título/criar herói, dungeon,
-## batalha, vitória/derrota), usando as regras de scripts/core/. O save fica
-## em user://save.json e é gravado a cada ação importante.
+## A single scene with screens built in code (title/create hero, dungeon,
+## battle, victory/defeat), using the rules from scripts/core/. The save lives
+## in user://save.json and is written after every important action.
 
 const SAVE_PATH := "user://save.json"
 const FLOOR_COUNT := 3
 const ENCOUNTER_RATE := 0.2
 const POTION_HEAL := 40
 const STARTING_POTIONS := 2
+
+const MONSTER_EMOJI := {
+	"Slime": "🟢", "Rat": "🐀", "Bug": "🪲", "Dog": "🐕", "Cat": "🐈",
+	"Guardião da Saída": "🐺",
+}
+const MONSTER_FLAVOR := {
+	"Slime": "Uma geleia viva que treme de fome.",
+	"Rat": "Olhos vermelhos brilham no escuro.",
+	"Bug": "Uma carapaça dura como pedra.",
+	"Dog": "Rosna mostrando os dentes.",
+	"Cat": "Move-se sem fazer som algum.",
+	"Guardião da Saída": "O Dog ancestral. Ninguém passa sem lutar.",
+}
+const FLOOR_FLAVOR := [
+	"O ar cheira a pedra molhada.",
+	"Goteiras marcam o ritmo da descida.",
+	"O silêncio aqui é pesado demais.",
+]
 
 var rng := RandomNumberGenerator.new()
 var hero: Unit
@@ -21,10 +39,15 @@ var fighting_boss: bool = false
 var log_lines: Array[String] = []
 
 var root_box: VBoxContainer
+var sound_players: Array[AudioStreamPlayer] = []
 
 
 func _ready() -> void:
 	rng.randomize()
+	for i in 4:
+		var player := AudioStreamPlayer.new()
+		add_child(player)
+		sound_players.append(player)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 48)
@@ -38,7 +61,7 @@ func _ready() -> void:
 	show_title()
 
 
-# ---------------------------------------------------------------- telas
+# ---------------------------------------------------------------- screens
 
 func clear_screen() -> void:
 	for child in root_box.get_children():
@@ -71,6 +94,8 @@ func show_dungeon() -> void:
 	clear_screen()
 	_add_label("Andar %d de %d" % [floor_index + 1, FLOOR_COUNT], 48, true)
 	_add_label("Casas atravessadas: %d/%d" % [steps_done, _floor_size()], 28, true)
+	_add_label("🧙", 72, true)
+	_add_label(FLOOR_FLAVOR[floor_index], 26, true)
 	_add_hero_status()
 	_add_log()
 	_add_button("Avançar", advance)
@@ -84,7 +109,9 @@ func show_dungeon() -> void:
 
 func show_battle() -> void:
 	clear_screen()
+	_add_label(MONSTER_EMOJI.get(monster.unit_name, "👾"), 110, true)
 	_add_label("⚔ %s" % monster.unit_name, 52, true)
+	_add_label(MONSTER_FLAVOR.get(monster.unit_name, ""), 26, true)
 	_add_label("Nível %d" % monster.level, 26, true)
 	_add_bar(monster.hit_points, monster.max_hit_points, Color(0.85, 0.3, 0.3))
 	_add_label("HP do monstro: %d/%d" % [monster.hit_points, monster.max_hit_points], 26, true)
@@ -113,7 +140,7 @@ func show_end(victory: bool) -> void:
 	_add_button("Jogar de novo", show_title)
 
 
-# ---------------------------------------------------------------- fluxo
+# ---------------------------------------------------------------- flow
 
 func start_new_game(hero_name: String) -> void:
 	hero = Unit.new(hero_name if hero_name != "" else "Herói")
@@ -132,13 +159,19 @@ func advance() -> void:
 	if steps_done >= _floor_size():
 		_finish_floor()
 		return
-	if rng.randf() < ENCOUNTER_RATE:
+	if rng.randf() < 0.1:
+		_random_event()
+		save_game()
+		show_dungeon()
+	elif rng.randf() < ENCOUNTER_RATE:
+		_play_sound("encounter")
 		monster = Monsters.random_monster(rng, floor_index)
 		fighting_boss = false
 		_push_log("Um %s selvagem aparece!" % monster.unit_name)
 		save_game()
 		show_battle()
 	else:
+		_play_sound("step")
 		_push_log("Você avança em silêncio... (%d/%d)" % [steps_done, _floor_size()])
 		save_game()
 		show_dungeon()
@@ -161,6 +194,7 @@ func _finish_floor() -> void:
 
 
 func battle_attack() -> void:
+	_play_sound("attack")
 	var hit := hero.attack(monster, rng)
 	_push_log("%s causa %d de dano em %s." % [hero.unit_name, hit["damage"], monster.unit_name])
 	_after_player_action()
@@ -172,6 +206,7 @@ func battle_skill() -> void:
 		_push_log("MP insuficiente!")
 		show_battle()
 		return
+	_play_sound("skill")
 	_push_log("✨ %s lança uma habilidade e causa %d de dano em %s!" % [
 		hero.unit_name, hit["damage"], monster.unit_name])
 	_after_player_action()
@@ -201,12 +236,14 @@ func _after_player_action() -> void:
 
 
 func _monster_counterattack() -> void:
+	_play_sound("hurt")
 	var hit := monster.attack(hero, rng)
 	_push_log("%s causa %d de dano em %s." % [monster.unit_name, hit["damage"], hero.unit_name])
 	if hero.is_alive():
 		save_game()
 		show_battle()
 	else:
+		_play_sound("defeat")
 		_delete_save()
 		show_end(false)
 
@@ -219,6 +256,7 @@ func _win_battle() -> void:
 	var levels := hero.gain_experience(xp)
 	_push_log("%s foi derrotado! +%d XP, +%d de ouro." % [monster.unit_name, xp, gold])
 	if levels > 0:
+		_play_sound("levelup")
 		_push_log("⭐ %s subiu para o nível %d!" % [hero.unit_name, hero.level])
 	if not was_boss and rng.randf() < 0.25:
 		potions += 1
@@ -226,6 +264,7 @@ func _win_battle() -> void:
 	monster = null
 	fighting_boss = false
 	if was_boss:
+		_play_sound("victory")
 		_delete_save()
 		show_end(true)
 	else:
@@ -236,6 +275,7 @@ func _win_battle() -> void:
 func use_potion() -> bool:
 	if potions <= 0 or hero.hit_points >= hero.max_hit_points:
 		return false
+	_play_sound("potion")
 	potions -= 1
 	var healed := hero.heal(POTION_HEAL)
 	_push_log("🧪 Poção usada: +%d HP." % healed)
@@ -244,6 +284,64 @@ func use_potion() -> bool:
 
 func _floor_size() -> int:
 	return (3 + floor_index) * (3 + floor_index)
+
+
+func _random_event() -> void:
+	match rng.randi_range(0, 2):
+		0:
+			var healed := hero.heal(20)
+			_push_log("💧 Uma fonte cristalina! +%d HP." % healed)
+		1:
+			var damage := mini(hero.hit_points - 1, rng.randi_range(5, 12))
+			hero.hit_points -= damage
+			_push_log("🕸 Uma armadilha! -%d HP." % damage)
+		_:
+			var gold := rng.randi_range(5, 15)
+			hero.gold += gold
+			_push_log("🪙 Você achou %d de ouro esquecido." % gold)
+
+
+# Sounds are synthesized in code (no binary assets): each entry is a list of
+# [frequency_hz, duration_seconds, slide_hz_per_second] notes.
+const SOUNDS := {
+	"attack": [[220.0, 0.15, -800.0]],
+	"skill": [[600.0, 0.3, 1200.0]],
+	"hurt": [[160.0, 0.2, -300.0]],
+	"potion": [[500.0, 0.12, 0.0], [750.0, 0.18, 0.0]],
+	"levelup": [[523.0, 0.12, 0.0], [659.0, 0.12, 0.0], [784.0, 0.25, 0.0]],
+	"victory": [[523.0, 0.15, 0.0], [659.0, 0.15, 0.0], [784.0, 0.15, 0.0], [1047.0, 0.4, 0.0]],
+	"defeat": [[392.0, 0.25, 0.0], [330.0, 0.25, 0.0], [262.0, 0.5, 0.0]],
+	"step": [[90.0, 0.07, 0.0]],
+	"encounter": [[880.0, 0.1, 0.0], [880.0, 0.15, 0.0]],
+}
+
+
+func _play_sound(sound_name: String) -> void:
+	for player in sound_players:
+		if not player.playing:
+			player.stream = _synth_sound(sound_name)
+			player.play()
+			return
+
+
+func _synth_sound(sound_name: String) -> AudioStreamWAV:
+	var sample_rate := 22050
+	var data := PackedByteArray()
+	for note in SOUNDS.get(sound_name, []):
+		var frequency: float = note[0]
+		var duration: float = note[1]
+		var slide: float = note[2]
+		var frames := int(sample_rate * duration)
+		for i in frames:
+			var time := float(i) / sample_rate
+			var envelope := 1.0 - float(i) / frames
+			var value := sin(TAU * (frequency + slide * time) * time) * envelope * 0.5
+			data.append(int(clampf(value, -1.0, 1.0) * 127.0) & 0xFF)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_8_BITS
+	stream.mix_rate = sample_rate
+	stream.data = data
+	return stream
 
 
 # ---------------------------------------------------------------- save
@@ -308,6 +406,17 @@ func _add_button(text: String, action: Callable, enabled: bool = true) -> Button
 	button.disabled = not enabled
 	button.custom_minimum_size = Vector2(0, 76)
 	button.add_theme_font_size_override("font_size", 34)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.16, 0.13, 0.28)
+	normal.corner_radius_top_left = 16
+	normal.corner_radius_top_right = 16
+	normal.corner_radius_bottom_left = 16
+	normal.corner_radius_bottom_right = 16
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.25, 0.2, 0.42)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", hover)
 	button.pressed.connect(action)
 	root_box.add_child(button)
 	return button

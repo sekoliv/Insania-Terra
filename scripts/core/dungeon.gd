@@ -1,7 +1,7 @@
 class_name Dungeon
 extends RefCounted
-## A dungeon inteira, portada do Dungeon.java de 2011.
-## Andares crescem como no original: tamanhos 9, 16, 25, ... ((3+i)² casas).
+## The whole dungeon, ported from the 2011 Dungeon.java.
+## Floors grow like the original: sizes 9, 16, 25, ... ((3+i)^2 tiles).
 
 var floors: Array[DungeonFloor] = []
 
@@ -11,7 +11,7 @@ func _init(floor_count: int = 3, encounter_rate: float = 0.2) -> void:
 		floors.append(DungeonFloor.new(i, (3 + i) * (3 + i), encounter_rate))
 
 
-## Percorre todos os andares em modo automático e devolve o resumo + log.
+## Runs through every floor in auto mode and returns the summary + log.
 func process_all(hero: Unit, rng: RandomNumberGenerator) -> Dictionary:
 	var log_lines: Array[String] = []
 	var encounters := 0

@@ -1,8 +1,8 @@
 extends SceneTree
-## Captura as telas do jogo para mostrar rodando sem precisar do editor.
-## Rodar (com display, ex. Xvfb):
-##   godot --path . --resolution 720x1280 --script tests/capture_screenshot.gd -- <prefixo>
-## Gera <prefixo>-titulo.png, -dungeon.png, -batalha.png e -vitoria.png.
+## Captures the game screens to show it running without the editor.
+## Run (with a display, e.g. Xvfb):
+##   godot --path . --resolution 720x1280 --script tests/capture_screenshot.gd -- <prefix>
+## Generates <prefix>-titulo.png, -dungeon.png, -batalha.png and -vitoria.png.
 
 var game: Control
 var prefix: String

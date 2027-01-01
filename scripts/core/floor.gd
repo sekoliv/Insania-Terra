@@ -1,10 +1,10 @@
 class_name DungeonFloor
 extends RefCounted
-## Um andar da dungeon, portado do Floor.java de 2011.
+## One dungeon floor, ported from the 2011 Floor.java.
 ##
-## Correções: cada encontro cria um monstro novo com HP cheio (o Java reusava
-## os mesmos objetos já feridos) e a luta acontece uma vez só (o Java chamava
-## `hero.fight(...)` duas vezes e descartava o primeiro resultado).
+## Fixes: each encounter creates a fresh monster at full HP (Java reused
+## the same already-wounded objects) and the fight happens only once (Java called
+## `hero.fight(...)` twice and discarded the first result).
 
 var floor_index: int  # 0 = primeiro andar
 var size: int  # casas a atravessar
@@ -17,8 +17,8 @@ func _init(p_floor_index: int, p_size: int, p_encounter_rate: float = 0.2) -> vo
 	encounter_rate = p_encounter_rate
 
 
-## Atravessa o andar inteiro em modo automático e devolve o resumo + log.
-## Na Fase 2, a tela vai chamar encontro a encontro; o núcleo já suporta isso
+## Crosses the whole floor in auto mode and returns the summary + log.
+## The UI drives encounters one by one; the core already supports that
 ## via `Monsters.random_monster()` + `Unit.fight_auto()`.
 func process(hero: Unit, rng: RandomNumberGenerator) -> Dictionary:
 	var log_lines: Array[String] = ["— Andar %d —" % (floor_index + 1)]

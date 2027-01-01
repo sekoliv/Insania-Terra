@@ -1,6 +1,6 @@
 extends SceneTree
-## Testes do núcleo + simulação de balanceamento da Fase 1.
-## Rodar: godot --headless --path . --script tests/run_tests.gd
+## Core tests + Phase 1 balance simulation.
+## Run: godot --headless --path . --script tests/run_tests.gd
 
 var failures := 0
 
