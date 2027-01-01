@@ -23,6 +23,14 @@ const MONSTER_FLAVOR := {
 	"Cat": "Move-se sem fazer som algum.",
 	"Guardião da Saída": "O Dog ancestral. Ninguém passa sem lutar.",
 }
+const SPRITE_PATHS := {
+	"Slime": "res://assets/sprites/slime.png",
+	"Rat": "res://assets/sprites/rat.png",
+	"Bug": "res://assets/sprites/bug.png",
+	"Dog": "res://assets/sprites/dog.png",
+	"Cat": "res://assets/sprites/cat.png",
+	"Guardião da Saída": "res://assets/sprites/boss.png",
+}
 const FLOOR_FLAVOR := [
 	"O ar cheira a pedra molhada.",
 	"Goteiras marcam o ritmo da descida.",
@@ -70,7 +78,7 @@ func clear_screen() -> void:
 
 func show_title() -> void:
 	clear_screen()
-	_add_spacer(120)
+	_add_sprite("res://assets/title_art.jpg", 520)
 	_add_label("Insania-Terra", 72, true)
 	_add_label("O protótipo de 2011 renasceu.\nDesça 3 andares e derrote o Guardião da Saída.", 28, true)
 	_add_spacer(40)
@@ -94,7 +102,8 @@ func show_dungeon() -> void:
 	clear_screen()
 	_add_label("Andar %d de %d" % [floor_index + 1, FLOOR_COUNT], 48, true)
 	_add_label("Casas atravessadas: %d/%d" % [steps_done, _floor_size()], 28, true)
-	_add_label("🧙", 72, true)
+	if not _add_sprite("res://assets/sprites/hero.png", 260):
+		_add_label("🧙", 72, true)
 	_add_label(FLOOR_FLAVOR[floor_index], 26, true)
 	_add_hero_status()
 	_add_log()
@@ -109,7 +118,8 @@ func show_dungeon() -> void:
 
 func show_battle() -> void:
 	clear_screen()
-	_add_label(MONSTER_EMOJI.get(monster.unit_name, "👾"), 110, true)
+	if not _add_sprite(SPRITE_PATHS.get(monster.unit_name, ""), 300):
+		_add_label(MONSTER_EMOJI.get(monster.unit_name, "👾"), 110, true)
 	_add_label("⚔ %s" % monster.unit_name, 52, true)
 	_add_label(MONSTER_FLAVOR.get(monster.unit_name, ""), 26, true)
 	_add_label("Nível %d" % monster.level, 26, true)
@@ -383,6 +393,20 @@ func _delete_save() -> void:
 
 
 # ---------------------------------------------------------------- UI helpers
+
+# Shows an image centered at the given height. Returns false when the file
+# is missing so callers can fall back to an emoji.
+func _add_sprite(path: String, height: int) -> bool:
+	if path == "" or not ResourceLoader.exists(path):
+		return false
+	var rect := TextureRect.new()
+	rect.texture = load(path)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.custom_minimum_size = Vector2(0, height)
+	root_box.add_child(rect)
+	return true
+
 
 func _push_log(line: String) -> void:
 	log_lines.append(line)
