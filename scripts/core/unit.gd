@@ -144,6 +144,29 @@ func attack(target: Unit, rng: RandomNumberGenerator) -> Dictionary:
 	}
 
 
+const SKILL_MAGIC_COST := 15
+
+
+## Habilidade mágica: dano entre magia e 2×magia, reduzido pela defesa
+## mágica do alvo. Retorna {} se não houver MP suficiente.
+func cast_skill(target: Unit, rng: RandomNumberGenerator) -> Dictionary:
+	if magic_points < SKILL_MAGIC_COST:
+		return {}
+	magic_points -= SKILL_MAGIC_COST
+	var raw := rng.randi_range(magic, magic * 2)
+	var damage := maxi(1, raw - target.magic_defense)
+	target.hit_points = maxi(0, target.hit_points - damage)
+	return {
+		"attacker": unit_name,
+		"defender": target.unit_name,
+		"raw_damage": raw,
+		"damage": damage,
+		"defender_hit_points": target.hit_points,
+		"defender_max_hit_points": target.max_hit_points,
+		"magic_cost": SKILL_MAGIC_COST,
+	}
+
+
 ## Combate automático até alguém cair, como no original — mas com log fiel.
 func fight_auto(target: Unit, rng: RandomNumberGenerator, max_rounds: int = 100) -> Dictionary:
 	var log_lines: Array[String] = ["Luta contra: %s" % target.unit_name]

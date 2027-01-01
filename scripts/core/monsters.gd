@@ -39,6 +39,11 @@ static func random_monster(rng: RandomNumberGenerator, floor_index: int = 0) -> 
 	return create(options[rng.randi_range(0, options.size() - 1)], floor_index)
 
 
+## O chefe depois do 3º andar: um Dog ancestral guardando a saída.
+static func create_boss() -> Unit:
+	return Unit.new("Guardião da Saída", 16, 8, 8, 8, 8, 5)
+
+
 ## XP concedido ao derrotar um monstro neste andar.
 static func experience_reward(floor_index: int) -> int:
 	return 12 + 6 * floor_index

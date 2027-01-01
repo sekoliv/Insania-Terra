@@ -1,24 +1,347 @@
 extends Control
-## Tela inicial provisória da Fase 0.
-## Nas próximas fases, esta cena vira o menu principal do jogo.
+## Insania-Terra — loop jogável da Fase 2.
+##
+## Uma única cena com telas montadas por código (título/criar herói, dungeon,
+## batalha, vitória/derrota), usando as regras de scripts/core/. O save fica
+## em user://save.json e é gravado a cada ação importante.
+
+const SAVE_PATH := "user://save.json"
+const FLOOR_COUNT := 3
+const ENCOUNTER_RATE := 0.2
+const POTION_HEAL := 40
+const STARTING_POTIONS := 2
+
+var rng := RandomNumberGenerator.new()
+var hero: Unit
+var monster: Unit
+var floor_index: int = 0
+var steps_done: int = 0
+var potions: int = STARTING_POTIONS
+var fighting_boss: bool = false
+var log_lines: Array[String] = []
+
+var root_box: VBoxContainer
+
 
 func _ready() -> void:
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	rng.randomize()
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 48)
+	margin.add_theme_constant_override("margin_right", 48)
+	margin.add_theme_constant_override("margin_top", 40)
+	margin.add_theme_constant_override("margin_bottom", 40)
+	add_child(margin)
+	root_box = VBoxContainer.new()
+	root_box.add_theme_constant_override("separation", 14)
+	margin.add_child(root_box)
+	show_title()
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 16)
-	center.add_child(vbox)
 
-	var title := Label.new()
-	title.text = "Insania-Terra"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 64)
-	vbox.add_child(title)
+# ---------------------------------------------------------------- telas
 
-	var subtitle := Label.new()
-	subtitle.text = "O protótipo de 2011 renasceu.\nA dungeon abre em breve."
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 28)
-	vbox.add_child(subtitle)
+func clear_screen() -> void:
+	for child in root_box.get_children():
+		child.queue_free()
+
+
+func show_title() -> void:
+	clear_screen()
+	_add_spacer(120)
+	_add_label("Insania-Terra", 72, true)
+	_add_label("O protótipo de 2011 renasceu.\nDesça 3 andares e derrote o Guardião da Saída.", 28, true)
+	_add_spacer(40)
+	_add_label("Nome do herói", 26, false)
+	var name_input := LineEdit.new()
+	name_input.text = "Diego"
+	name_input.max_length = 20
+	name_input.add_theme_font_size_override("font_size", 36)
+	root_box.add_child(name_input)
+	_add_button("Começar a descida", func() -> void:
+		start_new_game(name_input.text.strip_edges()))
+	if FileAccess.file_exists(SAVE_PATH):
+		_add_button("Continuar de onde parei", func() -> void:
+			if load_game():
+				show_dungeon()
+			else:
+				show_title())
+
+
+func show_dungeon() -> void:
+	clear_screen()
+	_add_label("Andar %d de %d" % [floor_index + 1, FLOOR_COUNT], 48, true)
+	_add_label("Casas atravessadas: %d/%d" % [steps_done, _floor_size()], 28, true)
+	_add_hero_status()
+	_add_log()
+	_add_button("Avançar", advance)
+	_add_button("Usar poção (+%d HP) — restam %d" % [POTION_HEAL, potions], func() -> void:
+		if use_potion():
+			show_dungeon(), potions > 0 and hero.hit_points < hero.max_hit_points)
+	_add_button("Salvar e voltar ao título", func() -> void:
+		save_game()
+		show_title())
+
+
+func show_battle() -> void:
+	clear_screen()
+	_add_label("⚔ %s" % monster.unit_name, 52, true)
+	_add_label("Nível %d" % monster.level, 26, true)
+	_add_bar(monster.hit_points, monster.max_hit_points, Color(0.85, 0.3, 0.3))
+	_add_label("HP do monstro: %d/%d" % [monster.hit_points, monster.max_hit_points], 26, true)
+	_add_hero_status()
+	_add_log()
+	_add_button("Atacar", battle_attack)
+	_add_button("Habilidade mágica (%d MP)" % Unit.SKILL_MAGIC_COST, battle_skill,
+		hero.magic_points >= Unit.SKILL_MAGIC_COST)
+	_add_button("Usar poção (+%d HP) — restam %d" % [POTION_HEAL, potions], battle_potion,
+		potions > 0 and hero.hit_points < hero.max_hit_points)
+	if not fighting_boss:
+		_add_button("Fugir", battle_flee)
+
+
+func show_end(victory: bool) -> void:
+	clear_screen()
+	_add_spacer(140)
+	_add_label("🏆 Vitória!" if victory else "💀 Você caiu na dungeon", 56, true)
+	if victory:
+		_add_label("%s derrotou o Guardião da Saída no nível %d,\ncom %d de ouro no bolso.\n\nA dungeon de 2011 finalmente foi vencida." % [
+			hero.unit_name, hero.level, hero.gold], 30, true)
+	else:
+		_add_label("%s caiu no andar %d, nível %d.\nA dungeon continua esperando." % [
+			hero.unit_name, floor_index + 1, hero.level], 30, true)
+	_add_spacer(40)
+	_add_button("Jogar de novo", show_title)
+
+
+# ---------------------------------------------------------------- fluxo
+
+func start_new_game(hero_name: String) -> void:
+	hero = Unit.new(hero_name if hero_name != "" else "Herói")
+	floor_index = 0
+	steps_done = 0
+	potions = STARTING_POTIONS
+	fighting_boss = false
+	monster = null
+	log_lines = ["%s entra na dungeon. Boa sorte!" % hero.unit_name]
+	save_game()
+	show_dungeon()
+
+
+func advance() -> void:
+	steps_done += 1
+	if steps_done >= _floor_size():
+		_finish_floor()
+		return
+	if rng.randf() < ENCOUNTER_RATE:
+		monster = Monsters.random_monster(rng, floor_index)
+		fighting_boss = false
+		_push_log("Um %s selvagem aparece!" % monster.unit_name)
+		save_game()
+		show_battle()
+	else:
+		_push_log("Você avança em silêncio... (%d/%d)" % [steps_done, _floor_size()])
+		save_game()
+		show_dungeon()
+
+
+func _finish_floor() -> void:
+	if floor_index + 1 < FLOOR_COUNT:
+		floor_index += 1
+		steps_done = 0
+		hero.magic_points = mini(hero.max_magic_points, hero.magic_points + 30)
+		_push_log("Você desce para o andar %d. Os monstros ficam mais fortes..." % (floor_index + 1))
+		save_game()
+		show_dungeon()
+	else:
+		monster = Monsters.create_boss()
+		fighting_boss = true
+		_push_log("O Guardião da Saída bloqueia o caminho!")
+		save_game()
+		show_battle()
+
+
+func battle_attack() -> void:
+	var hit := hero.attack(monster, rng)
+	_push_log("%s causa %d de dano em %s." % [hero.unit_name, hit["damage"], monster.unit_name])
+	_after_player_action()
+
+
+func battle_skill() -> void:
+	var hit := hero.cast_skill(monster, rng)
+	if hit.is_empty():
+		_push_log("MP insuficiente!")
+		show_battle()
+		return
+	_push_log("✨ %s lança uma habilidade e causa %d de dano em %s!" % [
+		hero.unit_name, hit["damage"], monster.unit_name])
+	_after_player_action()
+
+
+func battle_potion() -> void:
+	if use_potion():
+		_after_player_action()
+
+
+func battle_flee() -> void:
+	if rng.randf() < 0.7:
+		_push_log("Você fugiu do %s." % monster.unit_name)
+		monster = null
+		save_game()
+		show_dungeon()
+	else:
+		_push_log("Não conseguiu fugir!")
+		_monster_counterattack()
+
+
+func _after_player_action() -> void:
+	if not monster.is_alive():
+		_win_battle()
+	else:
+		_monster_counterattack()
+
+
+func _monster_counterattack() -> void:
+	var hit := monster.attack(hero, rng)
+	_push_log("%s causa %d de dano em %s." % [monster.unit_name, hit["damage"], hero.unit_name])
+	if hero.is_alive():
+		save_game()
+		show_battle()
+	else:
+		_delete_save()
+		show_end(false)
+
+
+func _win_battle() -> void:
+	var was_boss := fighting_boss
+	var xp := 60 if was_boss else Monsters.experience_reward(floor_index)
+	var gold := 50 if was_boss else Monsters.gold_reward(rng, floor_index)
+	hero.gold += gold
+	var levels := hero.gain_experience(xp)
+	_push_log("%s foi derrotado! +%d XP, +%d de ouro." % [monster.unit_name, xp, gold])
+	if levels > 0:
+		_push_log("⭐ %s subiu para o nível %d!" % [hero.unit_name, hero.level])
+	if not was_boss and rng.randf() < 0.25:
+		potions += 1
+		_push_log("O monstro deixou uma poção! (total: %d)" % potions)
+	monster = null
+	fighting_boss = false
+	if was_boss:
+		_delete_save()
+		show_end(true)
+	else:
+		save_game()
+		show_dungeon()
+
+
+func use_potion() -> bool:
+	if potions <= 0 or hero.hit_points >= hero.max_hit_points:
+		return false
+	potions -= 1
+	var healed := hero.heal(POTION_HEAL)
+	_push_log("🧪 Poção usada: +%d HP." % healed)
+	return true
+
+
+func _floor_size() -> int:
+	return (3 + floor_index) * (3 + floor_index)
+
+
+# ---------------------------------------------------------------- save
+
+func save_game() -> void:
+	if hero == null:
+		return
+	var data := {
+		"version": 1,
+		"hero": hero.to_dict(),
+		"floor_index": floor_index,
+		"steps_done": steps_done,
+		"potions": potions,
+	}
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(data))
+
+
+func load_game() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return false
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+	hero = Unit.from_dict(parsed.get("hero", {}))
+	floor_index = clampi(parsed.get("floor_index", 0), 0, FLOOR_COUNT - 1)
+	steps_done = clampi(parsed.get("steps_done", 0), 0, _floor_size() - 1)
+	potions = maxi(0, parsed.get("potions", STARTING_POTIONS))
+	monster = null
+	fighting_boss = false
+	log_lines = ["Bem-vindo de volta, %s." % hero.unit_name]
+	return true
+
+
+func _delete_save() -> void:
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+
+# ---------------------------------------------------------------- UI helpers
+
+func _push_log(line: String) -> void:
+	log_lines.append(line)
+	if log_lines.size() > 6:
+		log_lines = log_lines.slice(log_lines.size() - 6)
+
+
+func _add_label(text: String, font_size: int, centered: bool) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
+	label.add_theme_font_size_override("font_size", font_size)
+	root_box.add_child(label)
+	return label
+
+
+func _add_button(text: String, action: Callable, enabled: bool = true) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.disabled = not enabled
+	button.custom_minimum_size = Vector2(0, 76)
+	button.add_theme_font_size_override("font_size", 34)
+	button.pressed.connect(action)
+	root_box.add_child(button)
+	return button
+
+
+func _add_bar(value: int, maximum: int, color: Color) -> void:
+	var bar := ProgressBar.new()
+	bar.min_value = 0
+	bar.max_value = maximum
+	bar.value = value
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 36)
+	bar.modulate = color
+	root_box.add_child(bar)
+
+
+func _add_spacer(height: int) -> void:
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, height)
+	root_box.add_child(spacer)
+
+
+func _add_hero_status() -> void:
+	_add_label("%s — nível %d   ⭐ %d/%d XP   🪙 %d" % [
+		hero.unit_name, hero.level, hero.experience, hero.experience_to_next_level(), hero.gold], 30, true)
+	_add_bar(hero.hit_points, hero.max_hit_points, Color(0.35, 0.8, 0.4))
+	_add_label("HP %d/%d" % [hero.hit_points, hero.max_hit_points], 26, true)
+	_add_bar(hero.magic_points, hero.max_magic_points, Color(0.35, 0.55, 0.95))
+	_add_label("MP %d/%d" % [hero.magic_points, hero.max_magic_points], 26, true)
+	_add_label("For %d · Vit %d · Des %d · Esp %d · Mag %d" % [
+		hero.strength, hero.vitality, hero.dexterity, hero.spirit, hero.magic], 26, true)
+
+
+func _add_log() -> void:
+	var label := _add_label("\n".join(log_lines), 27, false)
+	label.custom_minimum_size = Vector2(0, 150)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM

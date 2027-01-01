@@ -51,6 +51,15 @@ func _init() -> void:
 	check(dungeon.floors[0].size == 9 and dungeon.floors[1].size == 16 and dungeon.floors[2].size == 25,
 		"andares 9/16/25 casas como no original")
 
+	var boss := Monsters.create_boss()
+	check(boss.unit_name == "Guardião da Saída" and boss.max_hit_points == 80, "chefe Guardião da Saída com 80 HP")
+	var mp_before := hero.magic_points
+	var skill_hit := hero.cast_skill(boss, rng)
+	check(not skill_hit.is_empty() and hero.magic_points == mp_before - Unit.SKILL_MAGIC_COST,
+		"habilidade consome MP e causa dano")
+	hero.magic_points = 0
+	check(hero.cast_skill(boss, rng).is_empty(), "sem MP, habilidade não sai")
+
 	print("")
 	print("== Simulação de balanceamento (10.000 lutas por monstro, herói nível 1) ==")
 	for floor_index in 3:
